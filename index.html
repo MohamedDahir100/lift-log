@@ -12,7 +12,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- supabase-js 2.120.0, kept in the repo so the app never depends on a third-party CDN -->
+<script src="vendor/supabase.js"></script>
 <script>
   // ==== CONFIG: paste from Supabase > Project Settings > API ====
   // Only the public anon key goes here. Never the service_role key.
@@ -1225,7 +1226,12 @@ async function enterApp() {
 }
 
 async function boot() {
-  if (SUPABASE_URL.startsWith('YOUR_') || !window.supabase) { $('#setup').classList.remove('hidden'); return; }
+  if (SUPABASE_URL.startsWith('YOUR_')) { $('#setup').classList.remove('hidden'); return; }
+  if (!window.supabase) {
+    $('#auth').classList.remove('hidden');
+    $('#authMsg').textContent = "The app didn't finish loading. Check your connection, then close and reopen it.";
+    return;
+  }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
@@ -1236,17 +1242,28 @@ async function boot() {
   $('#auth').classList.remove('hidden');
   const msg = $('#authMsg');
   const creds = () => ({ email: $('#email').value.trim(), password: $('#password').value });
+  const explain = err => {
+    const m = (err && (err.message || String(err))) || 'Unknown error';
+    if (/load failed|failed to fetch|network|fetch/i.test(m))
+      return "Can't reach the server. Check your connection, and turn off any VPN or content blocker for this site, then try again.";
+    if (/already registered|already exists/i.test(m)) return 'That email already has an account. Tap Sign in instead.';
+    if (/invalid login/i.test(m)) return 'Wrong email or password.';
+    if (/signups? not allowed|disabled/i.test(m)) return 'New sign-ups are turned off for this app.';
+    return m;
+  };
   $('#authForm').onsubmit = async e => {
     e.preventDefault(); msg.textContent = 'Signing in...';
-    const { data, error } = await sb.auth.signInWithPassword(creds());
-    if (error) { msg.textContent = error.message; return; }
+    let res; try { res = await sb.auth.signInWithPassword(creds()); } catch (err) { msg.textContent = explain(err); return; }
+    const { data, error } = res;
+    if (error) { msg.textContent = explain(error); return; }
     user = data.user; enterApp();
   };
   $('#signupBtn').onclick = async () => {
     const c = creds(); if (!c.email || c.password.length < 6) { msg.textContent = 'Enter an email and a password of 6+ characters.'; return; }
     msg.textContent = 'Creating account...';
-    const { data, error } = await sb.auth.signUp(c);
-    if (error) { msg.textContent = error.message; return; }
+    let res; try { res = await sb.auth.signUp(c); } catch (err) { msg.textContent = explain(err); return; }
+    const { data, error } = res;
+    if (error) { msg.textContent = explain(error); return; }
     if (data.session) { user = data.user; enterApp(); }
     else msg.textContent = 'Account created. Confirm the email Supabase sent, then sign in (or turn off "Confirm email" in Supabase).';
   };

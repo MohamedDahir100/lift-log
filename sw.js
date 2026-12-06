@@ -1,6 +1,6 @@
 // Network first, cache as fallback, so the app still opens with no signal.
 // Supabase API calls are never cached.
-const CACHE = 'liftlog-v1';
+const CACHE = 'liftlog-v2';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
